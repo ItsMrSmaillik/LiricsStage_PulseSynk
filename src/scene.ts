@@ -3,7 +3,7 @@ import * as THREE from 'three'
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v))
 
-export function startStage(host, getAnalyser) {
+export function startStage(host, getAnalyser, getOpts = () => ({})) {
     const ren = new THREE.WebGLRenderer({ antialias: true })
     ren.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     host.appendChild(ren.domElement)
@@ -173,19 +173,19 @@ export function startStage(host, getAnalyser) {
             hF += (hi - hF) * Math.min(1, dt * 0.5)
             if (bass > bF * 1.2 && bass > 0.45 && t - lastB > 0.22) { S.beat = 1; S.n++; lastB = t }
             bF += (bass - bF) * Math.min(1, dt * 3)
-            S.level = clamp(eF * 1.6)
+            S.level = clamp((eF - 0.15) * 1.6)
             S.build = clamp((eF - eS) * 5)
-            S.elec += (clamp((hF - 0.1) * 6) * (bF > 0.3 ? 1 : 0.5) - S.elec) * Math.min(1, dt * 0.7)
-            if (e - eF > 0.22 && t - lastD > 7) { S.drop = 1; lastD = t }
+            S.elec += (clamp((hF - 0.25) * 5) * (bF > 0.5 ? 1 : 0.4) - S.elec) * Math.min(1, dt * 0.5)
+            if (e - eF > 0.3 && S.level > 0.55 && S.elec > 0.4 && t - lastD > 20) { S.drop = 1; lastD = t }
         } else {
-            const bt = t * 128 / 60, pos = bt % 64, fr = bt % 1
+            const bt = t * 70 / 60, pos = bt % 64, fr = bt % 1
             S.n = Math.floor(bt)
-            S.beat = Math.max(S.beat, pos < 16 ? 0 : Math.exp(-fr * 6) * (fr < 0.5 ? 1 : 0))
-            const tl = pos < 16 ? 0.2 : pos < 40 ? 0.6 : pos < 56 ? 0.8 : 0.8 + 0.2 * (pos - 56) / 8, te = pos < 40 ? 0.05 : 0.95
+            S.beat = Math.max(S.beat, 0.3 * Math.exp(-fr * 6) * (fr < 0.5 ? 1 : 0))
+            const tl = 0.25, te = 0
             S.level += (tl - S.level) * Math.min(1, dt * 2)
             S.elec += (te - S.elec) * Math.min(1, dt * 1.5)
-            S.build = pos > 56 ? (pos - 56) / 8 : 0
-            if (pos < dt * 128 / 60 && t > 1) S.drop = 1
+            S.build = 0
+            ;
         }
         S.beat *= Math.exp(-dt * 7)
         S.drop *= Math.exp(-dt * 1.6)
@@ -216,6 +216,7 @@ export function startStage(host, getAnalyser) {
         return [Math.sin(a), 0.05 + (k / (NR - 1)) * 1.1, Math.cos(a)]
     }
     const LC = [0x20ff60, 0xff2040, 0x30a0ff, 0xb040ff]
+    let lAcc = 0
     function drawScreen(t) {
         const c = sx
         c.fillStyle = 'rgba(0,0,0,.18)'
@@ -238,8 +239,8 @@ export function startStage(host, getAnalyser) {
         const t = ms / 1000, dt = Math.min(0.1, t - last)
         last = t
         audio(t, dt)
-        const lv = S.level, el = S.elec, sp = 0.5 + lv * 1.6, ph = t * sp, calm = clamp((0.42 - lv) / 0.25), k2 = Math.min(1, dt * 1.5)
-        const tg = { solo: calm, spot: (1 - calm) * (1 - el * 0.7), par: (1 - calm) * (0.5 + 0.5 * lv), wash: 0.15 + 0.6 * (1 - calm), laser: (1 - calm) * el * clamp(lv * 1.5) }
+        const lv = S.level, el = S.elec, sp = 0.35 + lv * 1.2, ph = t * sp, calm = clamp((0.42 - lv) / 0.25), k2 = Math.min(1, dt * 1.5)
+        const tg = { solo: calm, spot: (1 - calm) * (1 - el * 0.7), par: (1 - calm) * (0.5 + 0.5 * lv), wash: 0.15 + 0.6 * (1 - calm), laser: (1 - calm) * el * clamp((lv - 0.3) * 2) }
         for (const k in Wt) Wt[k] += (tg[k] - Wt[k]) * k2
         const pat = Math.floor(t / 6) % (lv > 0.6 ? 5 : 2), n = S.n, sm = Math.floor(n / 16) % 6, gb = lv > 0.5 ? Math.floor(n / 24) % 3 : 0, pt = Math.floor(n / 32) % 2
         GB[1].offset.x = GB[2].offset.x = t * 0.15
@@ -268,14 +269,16 @@ export function startStage(host, getAnalyser) {
             f.pv.lookAt(-f.sd * (1.5 + Math.sin(ph + f.i) * 2), 9, f.pv.position.z + Math.sin(ph * 0.8 + f.i) * 3)
             paint(f, pal[(f.i + (f.sd > 0 ? 1 : 0)) % 3], clamp(on * (0.4 + 0.6 * lv) * Wt.par + S.beat * 0.3 * Wt.par), 0.2, 0.8)
         })
-        let st = S.drop > 0.1 ? (Math.floor(t * 18) % 2) * S.drop : 0
-        if (S.build > 0.5 && el > 0.3) st = Math.max(st, (Math.floor(t * (8 + S.build * 10)) % 2) * 0.6 * S.build)
+        let st = S.drop > 0.1 ? (Math.floor(t * 10) % 2) * S.drop * 0.6 : 0
+        if (S.build > 0.6 && el > 0.5) st = Math.max(st, (Math.floor(t * (6 + S.build * 6)) % 2) * 0.4 * S.build)
+        if (getOpts().strobes === false) st = 0
         strobes.forEach(s => { s.material.opacity = st; s.scale.setScalar(3 + st * 9) })
-        const lon = Wt.laser > 0.1 || S.drop > 0.1, m = Math.floor(t / 5) % 4, la = clamp(0.4 + Wt.laser * 0.6 + S.drop)
+        lAcc += dt * (0.3 + lv * 0.7)
+        const lon = getOpts().lasers !== false && (Wt.laser > 0.25 || S.drop > 0.3), m = Math.floor(t / 10) % 4, la = clamp(0.3 + Wt.laser * 0.5 + S.drop * 0.5)
         lasers.forEach((L, j) => L.rays.forEach((l, k) => {
             l.visible = lon && (m != 1 || k == 0)
             if (!l.visible) return
-            const d = laserDir(m, k, j, ph), nn = 60 / Math.hypot(d[0], d[1], d[2]), p = l.geometry.attributes.position.array
+            const d = laserDir(m, k, j, lAcc), nn = 60 / Math.hypot(d[0], d[1], d[2]), p = l.geometry.attributes.position.array
             p[3] = d[0] * nn; p[4] = d[1] * nn; p[5] = d[2] * nn
             l.geometry.attributes.position.needsUpdate = true
             l.material.color.setHex(LC[m]); l.material.opacity = la

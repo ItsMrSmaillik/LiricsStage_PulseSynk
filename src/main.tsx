@@ -25,7 +25,7 @@ export default defineAddon({
                 host = document.createElement('div')
                 host.style.cssText = 'position:absolute;inset:0;z-index:0;pointer-events:none'
                 fs.prepend(host)
-                stage = startStage(host, () => getWaveAnalyser())
+                stage = startStage(host, () => getWaveAnalyser(), () => ({ lasers: settings.store.lasers, strobes: settings.store.strobes }))
             }
             if (!show && stage) {
                 stage.destroy()

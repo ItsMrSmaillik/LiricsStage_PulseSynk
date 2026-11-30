@@ -171,7 +171,7 @@ export function startStage(host, getAnalyser, getOpts = () => ({})) {
             eF += (e - eF) * Math.min(1, dt * 1.5)
             eS += (e - eS) * Math.min(1, dt * 0.15)
             hF += (hi - hF) * Math.min(1, dt * 0.5)
-            if (bass > bF * 1.2 && bass > 0.45 && t - lastB > 0.22) { S.beat = 1; S.n++; lastB = t }
+            if (bass > bF * 1.3 && bass > 0.5 && t - lastB > 0.3) { S.beat = 1; S.n++; lastB = t }
             bF += (bass - bF) * Math.min(1, dt * 3)
             S.level = clamp((eF - 0.15) * 1.6)
             S.build = clamp((eF - eS) * 5)
@@ -239,23 +239,23 @@ export function startStage(host, getAnalyser, getOpts = () => ({})) {
         const t = ms / 1000, dt = Math.min(0.1, t - last)
         last = t
         audio(t, dt)
-        const lv = S.level, el = S.elec, sp = 0.35 + lv * 1.2, ph = t * sp, calm = clamp((0.42 - lv) / 0.25), k2 = Math.min(1, dt * 1.5)
+        const lv = S.level, el = S.elec, sp = 0.2 + lv * 0.8, ph = t * sp, calm = clamp((0.42 - lv) / 0.25), k2 = Math.min(1, dt * 1.5)
         const tg = { solo: calm, spot: (1 - calm) * (1 - el * 0.7), par: (1 - calm) * (0.5 + 0.5 * lv), wash: 0.15 + 0.6 * (1 - calm), laser: (1 - calm) * el * clamp((lv - 0.3) * 2) }
         for (const k in Wt) Wt[k] += (tg[k] - Wt[k]) * k2
-        const pat = Math.floor(t / 6) % (lv > 0.6 ? 5 : 2), n = S.n, sm = Math.floor(n / 16) % 6, gb = lv > 0.5 ? Math.floor(n / 24) % 3 : 0, pt = Math.floor(n / 32) % 2
+        const pat = Math.floor(t / 16) % (lv > 0.65 ? 4 : 2), n = S.n, sm = lv > 0.5 ? Math.floor(n / 32) % 6 : 0, gb = lv > 0.5 ? Math.floor(n / 24) % 3 : 0, pt = Math.floor(n / 32) % 2
         GB[1].offset.x = GB[2].offset.x = t * 0.15
         spots.forEach(f => {
             const i = f.i
             let a = spotAim(i, t, ph, pat)
             if (sm > 0 && pt) a = [Math.sin(ph * 0.6) * 4, 0, 2 + Math.cos(ph * 0.4) * 3]
-            f.pv.lookAt(a[0], a[1], a[2])
+            const kk = Math.min(1, dt * (0.8 + lv * 1.2)); f.ax = f.ax ?? a[0]; f.ay = f.ay ?? a[1]; f.az = f.az ?? a[2]; f.ax += (a[0] - f.ax) * kk; f.ay += (a[1] - f.ay) * kk; f.az += (a[2] - f.az) * kk; f.pv.lookAt(f.ax, f.ay, f.az)
             const bi = n % 10 < 6 ? n % 10 : 10 - n % 10
             const tg1 = sm == 0 ? 1 : sm == 1 ? (Math.floor(Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 6) == i ? 1 : 0) : sm == 2 ? (i == n % 6 ? 1 : 0) : sm == 3 ? (i == bi ? 1 : 0) : sm == 4 ? ((i + n) % 2 ? 0 : 1) : ((i == 2 - n % 3 || i == 3 + n % 3) ? 1 : 0)
-            f.on = (f.on || 0) + (tg1 - (f.on || 0)) * Math.min(1, dt * (sm == 0 ? 3 : 14))
-            const wd = clamp(1 + Math.sin(ph * 0.5 + i) * 0.7 + S.drop * 1.2 - S.build * 0.4, 0.4, 2.6)
-            f.b.scale.set(wd, wd, 1)
+            f.on = (f.on || 0) + (tg1 - (f.on || 0)) * Math.min(1, dt * (sm == 0 ? 3 : 6))
+            const wd = clamp(1 + Math.sin(ph * 0.3 + i) * 0.4 + S.drop * 0.6 - S.build * 0.3, 0.4, 2.6)
+            f.wd = (f.wd || 1) + (wd - (f.wd || 1)) * Math.min(1, dt * 2); f.b.scale.set(f.wd, f.wd, 1)
             f.b.material.alphaMap = GB[gb]
-            paint(f, pal[i % 3], clamp(((0.25 + 0.45 * lv + 0.5 * S.beat * (i % 2 ? 1 : 0.6)) * Wt.spot + S.drop * 0.8) * f.on), 0.26, 0.9)
+            paint(f, pal[i % 3], clamp(((0.25 + 0.45 * lv + 0.2 * S.beat) * Wt.spot + S.drop * 0.8) * f.on), 0.26, 0.9)
         })
         solo.pv.lookAt(Math.sin(t * 0.15) * 1.5, 0, 0)
         paint(solo, pal[1], clamp((0.7 + 0.3 * Math.sin(t * 0.8)) * Wt.solo), 0.3, 1.2)
